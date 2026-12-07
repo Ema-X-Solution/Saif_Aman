@@ -1,3 +1,5 @@
+import { chunkRows } from "@/lib/chunk-rows";
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -28,15 +30,6 @@ function tableHtml(headers: string[], rows: string[][]): string {
     })
     .join("");
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-}
-
-function chunkRows<T>(rows: T[], size: number): T[][] {
-  if (rows.length === 0) return [[]];
-  const pages: T[][] = [];
-  for (let i = 0; i < rows.length; i += size) {
-    pages.push(rows.slice(i, i + size));
-  }
-  return pages;
 }
 
 export function downloadExcelTable(filename: string, headers: string[], rows: string[][]) {

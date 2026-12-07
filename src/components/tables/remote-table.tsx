@@ -36,6 +36,14 @@ export type RemoteColumn<T> = {
   render?: (row: T) => React.ReactNode;
 };
 
+export interface RemoteTableState {
+  page: number;
+  pageSize: number;
+  total: number;
+  lastPage: number;
+  search: string;
+}
+
 export interface FetchResult<T> {
   data: T[];
   /** Total number of records across all pages (meta.total) */
@@ -57,6 +65,8 @@ interface Props<T> {
   pageSizeOptions?: number[];
   /** When provided, clicking a row shows this below it. */
   renderSubComponent?: (row: T) => ReactNode;
+  /** Called after each fetch with the table's current page state. */
+  onStateChange?: (state: RemoteTableState) => void;
 }
 
 export function RemoteTable<T>({
@@ -69,6 +79,7 @@ export function RemoteTable<T>({
   filtersSlot,
   pageSizeOptions,
   renderSubComponent,
+  onStateChange,
 }: Props<T>) {
   const t = useT();
   const pathname = usePathname();
@@ -97,6 +108,12 @@ export function RemoteTable<T>({
     fetcherRef.current = fetcher;
   });
 
+  // Same trick for the state listener, so reporting page state never re-runs a fetch.
+  const onStateChangeRef = useRef(onStateChange);
+  useEffect(() => {
+    onStateChangeRef.current = onStateChange;
+  });
+
   // Re-fetch whenever page, pageSize, or committed search query changes.
   useEffect(() => {
     let cancelled = false;
@@ -109,8 +126,16 @@ export function RemoteTable<T>({
         setExpandedRowId(null);
         setTotal(res.total);
         // Use last_page from API meta when available; otherwise compute it.
-        setLastPage(res.lastPage ?? Math.max(1, Math.ceil(res.total / pageSize)));
+        const nextLastPage = res.lastPage ?? Math.max(1, Math.ceil(res.total / pageSize));
+        setLastPage(nextLastPage);
         setPageSizeUsedByServer(res.pageSizeUsedByServer);
+        onStateChangeRef.current?.({
+          page,
+          pageSize,
+          total: res.total,
+          lastPage: nextLastPage,
+          search: search ?? "",
+        });
       } finally {
         if (!cancelled) setLoading(false);
       }
