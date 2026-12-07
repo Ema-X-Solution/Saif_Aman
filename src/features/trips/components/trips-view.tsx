@@ -1,24 +1,30 @@
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Car, Clock, School, Users } from "lucide-react";
 
-import RemoteTable, { type RemoteColumn } from "@/components/tables/remote-table";
+import RemoteTable, {
+  type RemoteColumn,
+  type RemoteTableState,
+} from "@/components/tables/remote-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { TripStudentsPanel } from "@/features/trips/components/trip-students-panel";
+import { TripsPrintButton } from "@/features/trips/components/trips-print-button";
+import { filterTripsBySearch, slicePage } from "@/features/trips/lib/trips-query";
 import { tripsService } from "@/services/trips.service";
 import type { Trip } from "@/types/trip";
 import { useT } from "@/i18n/use-t";
-import { matchesSearch } from "@/lib/table-helpers";
-
-/** Text a trip row can be found by, so search keeps covering the same fields. */
-function tripSearchText(trip: Trip): string {
-  return `${trip.type} ${trip.bus.label} ${trip.bus.plate_number} ${trip.school.name} ${trip.driver.name} ${trip.supervisor.name}`;
-}
 
 export function TripsView() {
   const t = useT();
+  const [tableState, setTableState] = useState<RemoteTableState>({
+    page: 1,
+    pageSize: 25,
+    total: 0,
+    lastPage: 1,
+    search: "",
+  });
 
   // Search has to cover every trip, not just the page on screen, so it reads
   // the full list once. Cached in a ref: paging through results reuses it.
@@ -38,10 +44,8 @@ export function TripsView() {
     async ({ page, pageSize, search }: { page: number; pageSize: number; search?: string }) => {
       const term = search?.trim();
       if (term) {
-        const trips = await loadAllTrips();
-        const matches = trips.filter((trip) => matchesSearch(tripSearchText(trip), term));
-        const start = (page - 1) * pageSize;
-        return { data: matches.slice(start, start + pageSize), total: matches.length };
+        const matches = filterTripsBySearch(await loadAllTrips(), term);
+        return { data: slicePage(matches, page, pageSize), total: matches.length };
       }
 
       const res = await tripsService.list({ page, per_page: pageSize });
@@ -148,10 +152,22 @@ export function TripsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("trips.title")} description={t("trips.description")} />
+      <PageHeader
+        title={t("trips.title")}
+        description={t("trips.description")}
+        actions={
+          <TripsPrintButton
+            page={tableState.page}
+            pageSize={tableState.pageSize}
+            total={tableState.total}
+            search={tableState.search}
+          />
+        }
+      />
       <RemoteTable<Trip>
         columns={columns}
         fetcher={fetcher}
+        onStateChange={setTableState}
         initialPageSize={25}
         pageSizeOptions={[10, 25, 50]}
         searchPlaceholder={t("trips.searchTrips")}

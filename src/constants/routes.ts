@@ -20,4 +20,6 @@ export const ROUTES = {
   profile: "/profile",
   deleteAccount: "/delete-account",
   trips: "/trips",
+  /** Print-only trips sheet (`?scope=all|page`), outside the dashboard shell. */
+  tripsPrint: "/print/trips",
 } as const;
