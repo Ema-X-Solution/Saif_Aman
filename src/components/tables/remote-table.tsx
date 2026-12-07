@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { usePathname } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -34,6 +42,8 @@ export interface FetchResult<T> {
   total: number;
   /** Last page number from API (meta.last_page). Falls back to ceil(total/pageSize) if omitted. */
   lastPage?: number;
+  /** Rows per page the API really used, when it does not honour the requested size. */
+  pageSizeUsedByServer?: number;
 }
 
 interface Props<T> {
@@ -45,6 +55,8 @@ interface Props<T> {
   className?: string;
   filtersSlot?: ReactNode;
   pageSizeOptions?: number[];
+  /** When provided, clicking a row shows this below it. */
+  renderSubComponent?: (row: T) => ReactNode;
 }
 
 export function RemoteTable<T>({
@@ -56,6 +68,7 @@ export function RemoteTable<T>({
   className,
   filtersSlot,
   pageSizeOptions,
+  renderSubComponent,
 }: Props<T>) {
   const t = useT();
   const pathname = usePathname();
@@ -71,7 +84,10 @@ export function RemoteTable<T>({
   const [data, setData] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
   const [lastPage, setLastPage] = useState(1);
+  const [pageSizeUsedByServer, setPageSizeUsedByServer] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(false);
+  /** Row whose detail is open. One at a time, cleared whenever the data changes. */
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
   // Store the latest fetcher in a ref so the data-fetching effect never needs
   // it as a dependency — this prevents infinite re-runs caused by inline
@@ -90,9 +106,11 @@ export function RemoteTable<T>({
         const res = await fetcherRef.current({ page, pageSize, search: search || undefined });
         if (cancelled) return;
         setData(res.data);
+        setExpandedRowId(null);
         setTotal(res.total);
         // Use last_page from API meta when available; otherwise compute it.
         setLastPage(res.lastPage ?? Math.max(1, Math.ceil(res.total / pageSize)));
+        setPageSizeUsedByServer(res.pageSizeUsedByServer);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -182,17 +200,37 @@ export function RemoteTable<T>({
                 </TableRow>
               ))
             ) : data.length ? (
-              data.map((row, i) => (
-                <TableRow key={String((row as { id?: string | number }).id ?? i)}>
-                  {columns.map((col) => (
-                    <TableCell key={col.key} className={col.className}>
-                      {col.render
-                        ? col.render(row)
-                        : String((row as Record<string, unknown>)[col.key] ?? "")}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
+              data.map((row, i) => {
+                const rowId = String((row as { id?: string | number }).id ?? i);
+                const isExpanded = expandedRowId === rowId;
+                return (
+                  <Fragment key={rowId}>
+                    <TableRow
+                      onClick={
+                        renderSubComponent
+                          ? () => setExpandedRowId(isExpanded ? null : rowId)
+                          : undefined
+                      }
+                      className={renderSubComponent ? "cursor-pointer hover:bg-accent/50" : undefined}
+                    >
+                      {columns.map((col) => (
+                        <TableCell key={col.key} className={col.className}>
+                          {col.render
+                            ? col.render(row)
+                            : String((row as Record<string, unknown>)[col.key] ?? "")}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    {isExpanded && renderSubComponent ? (
+                      <TableRow>
+                        <TableCell colSpan={columns.length} className="p-0">
+                          <div className="bg-muted/30 p-4">{renderSubComponent(row)}</div>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
+                );
+              })
             ) : (
               <TableRow>
                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
@@ -210,6 +248,7 @@ export function RemoteTable<T>({
           pageSize={pageSize}
           totalRows={total}
           lastPage={lastPage}
+          pageSizeUsedByServer={pageSizeUsedByServer}
           onPageChange={(p) => setPage(p)}
           onPageSizeChange={(s) => { setPageSize(s); setPage(1); }}
           pageSizeOptions={pageSizeOptions}

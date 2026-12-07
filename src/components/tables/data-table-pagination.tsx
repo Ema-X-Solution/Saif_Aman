@@ -18,6 +18,8 @@ export interface DataTablePaginationProps {
   totalRows: number;
   /** When provided, used directly as the page count (from API meta.last_page). */
   lastPage?: number;
+  /** Rows the server really sent per page, when it does not honour the selected size. */
+  pageSizeUsedByServer?: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   pageSizeOptions?: number[];
@@ -28,6 +30,7 @@ export function DataTablePagination({
   pageSize,
   totalRows,
   lastPage,
+  pageSizeUsedByServer,
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [5, 10, 20, 50],
@@ -37,17 +40,20 @@ export function DataTablePagination({
   const pageCount = lastPage ?? Math.max(1, Math.ceil(totalRows / pageSize));
   const canPrev = page > 1;
   const canNext = page < pageCount;
+  // Range math follows the rows the server actually returned, so the counter
+  // never claims rows that are not on the page.
+  const rangeSize = pageSizeUsedByServer ?? pageSize;
 
   return (
     <div className="flex flex-col gap-3 border-t border-border/80 bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {t("table.showing")}{" "}
         <span className="font-medium text-foreground">
-          {totalRows === 0 ? 0 : (page - 1) * pageSize + 1}
+          {totalRows === 0 ? 0 : (page - 1) * rangeSize + 1}
         </span>{" "}
         {t("table.to")}{" "}
         <span className="font-medium text-foreground">
-          {Math.min(page * pageSize, totalRows)}
+          {Math.min(page * rangeSize, totalRows)}
         </span>{" "}
         {t("table.of")}{" "}
         <span className="font-medium text-foreground">{totalRows}</span>
